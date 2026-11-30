@@ -1,0 +1,12 @@
+# Version control and GitHub files
+.git
+.github
+
+# Build output
+build/
+
+# Secrets - never copy into the image
+.env
+
+# Documentation is not needed inside the image
+*.md
