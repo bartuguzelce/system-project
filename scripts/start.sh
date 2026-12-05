@@ -2,13 +2,14 @@
 #
 # start.sh - Start the Student Information System
 #
-# Planned steps (Week 2):
-#   1. Create Docker network (idempotent)
-#   2. Create named volume for PostgreSQL data (idempotent)
-#   3. Start PostgreSQL container
-#   4. Wait for database readiness with pg_isready
-#   5. Build the C++ application image
-#   6. Run the application container on the same network
+# Steps:
+#   1. Check that Docker is running
+#   2. Create Docker network (idempotent)
+#   3. Create named volume for PostgreSQL data (idempotent)
+#   4. Start PostgreSQL container                   (TODO - #15)
+#   5. Wait for database readiness with pg_isready  (TODO - #15)
+#   6. Build the C++ application image              (TODO - #16)
+#   7. Run the application container               (TODO - #16)
 #
 set -euo pipefail
 
@@ -30,20 +31,42 @@ log() {
     echo "[start.sh] $*"
 }
 
+err() {
+    echo "[start.sh] ERROR: $*" >&2
+}
+
 cleanup() {
     local exit_code=$?
     if [[ $exit_code -ne 0 ]]; then
-        log "ERROR: start failed (exit code $exit_code)"
+        err "start failed (exit code $exit_code)"
     fi
 }
 trap cleanup EXIT
 
+check_docker() {
+    if ! docker info >/dev/null 2>&1; then
+        err "Docker is not running. Start Docker Desktop and try again."
+        exit 1
+    fi
+    log "Docker is running"
+}
+
 create_network() {
-    log "TODO: create network '$NETWORK_NAME' if it does not exist"
+    if docker network inspect "$NETWORK_NAME" >/dev/null 2>&1; then
+        log "Network '$NETWORK_NAME' already exists, skipping"
+    else
+        docker network create --driver bridge "$NETWORK_NAME" >/dev/null
+        log "Created network '$NETWORK_NAME'"
+    fi
 }
 
 create_volume() {
-    log "TODO: create volume '$VOLUME_NAME' if it does not exist"
+    if docker volume inspect "$VOLUME_NAME" >/dev/null 2>&1; then
+        log "Volume '$VOLUME_NAME' already exists, skipping"
+    else
+        docker volume create "$VOLUME_NAME" >/dev/null
+        log "Created volume '$VOLUME_NAME'"
+    fi
 }
 
 start_database() {
@@ -63,13 +86,14 @@ run_app() {
 }
 
 main() {
+    check_docker
     create_network
     create_volume
     start_database
     wait_for_database
     build_app
     run_app
-    log "Done (skeleton only)."
+    log "Done."
 }
 
 main "$@"
