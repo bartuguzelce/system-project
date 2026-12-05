@@ -6,8 +6,8 @@
 #   1. Check that Docker is running
 #   2. Create Docker network (idempotent)
 #   3. Create named volume for PostgreSQL data (idempotent)
-#   4. Start PostgreSQL container                   (TODO - #15)
-#   5. Wait for database readiness with pg_isready  (TODO - #15)
+#   4. Start PostgreSQL container (idempotent)
+#   5. Wait for database readiness with pg_isready
 #   6. Build the C++ application image              (TODO - #16)
 #   7. Run the application container               (TODO - #16)
 #
@@ -20,12 +20,21 @@ PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
 if [[ -f "$PROJECT_ROOT/.env" ]]; then
     # shellcheck source=/dev/null
     source "$PROJECT_ROOT/.env"
+else
+    echo "[start.sh] WARNING: .env not found, using default values (see .env.example)" >&2
 fi
 
 NETWORK_NAME="${NETWORK_NAME:-sis-network}"
 VOLUME_NAME="${VOLUME_NAME:-sis-db-data}"
 DB_CONTAINER="${DB_CONTAINER:-sis-db}"
 APP_IMAGE="${APP_IMAGE:-sis-project-app}"
+
+POSTGRES_IMAGE="${POSTGRES_IMAGE:-postgres:latest}"
+POSTGRES_USER="${POSTGRES_USER:-sis_user}"
+POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-change_me}"
+POSTGRES_DB="${POSTGRES_DB:-sis_db}"
+DB_PORT="${DB_PORT:-5432}"
+DB_WAIT_TIMEOUT="${DB_WAIT_TIMEOUT:-30}"
 
 log() {
     echo "[start.sh] $*"
@@ -70,11 +79,50 @@ create_volume() {
 }
 
 start_database() {
-    log "TODO: start PostgreSQL container '$DB_CONTAINER'"
+    local state
+    state="$(docker container inspect -f '{{.State.Running}}' "$DB_CONTAINER" 2>/dev/null || echo "missing")"
+
+    case "$state" in
+        true)
+            log "Container '$DB_CONTAINER' is already running, skipping"
+            ;;
+        false)
+            docker start "$DB_CONTAINER" >/dev/null
+            log "Started existing container '$DB_CONTAINER'"
+            ;;
+        *)
+            docker run -d \
+                --name "$DB_CONTAINER" \
+                --network "$NETWORK_NAME" \
+                -v "$VOLUME_NAME":/var/lib/postgresql \
+                -e POSTGRES_USER="$POSTGRES_USER" \
+                -e POSTGRES_PASSWORD="$POSTGRES_PASSWORD" \
+                -e POSTGRES_DB="$POSTGRES_DB" \
+                "$POSTGRES_IMAGE" >/dev/null
+            log "Created and started container '$DB_CONTAINER' ($POSTGRES_IMAGE)"
+            ;;
+    esac
 }
 
 wait_for_database() {
-    log "TODO: wait for '$DB_CONTAINER' with pg_isready"
+    local elapsed=0
+    log "Waiting for PostgreSQL to be ready (timeout ${DB_WAIT_TIMEOUT}s)..."
+
+    # Check over TCP (-h 127.0.0.1): during first-time initialization PostgreSQL
+    # runs a temporary server on the Unix socket only, so this avoids a false "ready".
+    until docker exec "$DB_CONTAINER" \
+            pg_isready -q -h 127.0.0.1 -p "$DB_PORT" -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
+            >/dev/null 2>&1; do
+        if (( elapsed >= DB_WAIT_TIMEOUT )); then
+            err "PostgreSQL did not become ready within ${DB_WAIT_TIMEOUT}s. Last log lines:"
+            docker logs --tail 20 "$DB_CONTAINER" >&2 || true
+            exit 1
+        fi
+        sleep 1
+        elapsed=$((elapsed + 1))
+    done
+
+    log "PostgreSQL is ready (waited ${elapsed}s)"
 }
 
 build_app() {
