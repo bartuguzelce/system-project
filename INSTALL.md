@@ -2,7 +2,7 @@
 
 This document describes how to set up the development environment for the Student Information System (SIS).
 
-> **Status:** Initial version (Week 1). Build and run instructions will be added in Week 3.
+> **Status:** Week 2. Build and run instructions will be completed in Week 3.
 
 ## Prerequisites
 
@@ -40,6 +40,28 @@ Then allow your user to run Docker without sudo (log out and back in afterwards)
 ```bash
 sudo usermod -aG docker "$USER"
 ```
+
+## Configuration
+
+All scripts read their settings from a `.env` file in the project root.
+Create it from the template and change the password:
+
+```bash
+cp .env.example .env
+```
+
+| Variable | Description | Default |
+|---|---|---|
+| `POSTGRES_IMAGE` | Official PostgreSQL image | `postgres:latest` |
+| `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | Database credentials and name | `sis_user` / `change_me` / `sis_db` |
+| `DB_PORT` | PostgreSQL port inside the network | `5432` |
+| `NETWORK_NAME` | Private Docker bridge network | `sis-network` |
+| `VOLUME_NAME` | Named volume for database data | `sis-db-data` |
+| `DB_CONTAINER` / `APP_CONTAINER` | Container names | `sis-db` / `sis-app` |
+| `APP_IMAGE` | Local application image name | `sis-project-app` |
+| `DOCKERHUB_USER` / `IMAGE_TAG` | Docker Hub namespace and image tag | `bartugzlc` / `v0.1` |
+
+> `.env` is listed in `.gitignore` and must never be committed.
 
 ## Verify the Installation
 
