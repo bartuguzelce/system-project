@@ -1,7 +1,8 @@
 # Dockerfile - C++ application image for the Student Information System
 #
-# Week 1: skeleton only (base image + build dependencies).
-# Week 2/3: build the C++ CLI with CMake and set it as the entrypoint.
+# The container stays running in the background (CMD sleep infinity) and
+# CLI commands are executed inside it with `docker exec`.
+# Week 3: build the C++ CLI with CMake.
 
 FROM ubuntu:22.04
 
@@ -21,8 +22,8 @@ WORKDIR /app
 # Copy the project source code into the image
 COPY . .
 
-# TODO (Week 2/3): build the application
+# TODO (Week 3): build the application
 # RUN cmake -S . -B build && cmake --build build
 
-# Placeholder command until the CLI is implemented
-CMD ["echo", "SIS application image (skeleton) - build steps will be added later"]
+# Keep the container alive so the CLI can be run with `docker exec`
+CMD ["sleep", "infinity"]

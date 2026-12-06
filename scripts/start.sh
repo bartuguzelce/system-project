@@ -8,8 +8,9 @@
 #   3. Create named volume for PostgreSQL data (idempotent)
 #   4. Start PostgreSQL container (idempotent)
 #   5. Wait for database readiness with pg_isready
-#   6. Build the C++ application image              (TODO - #16)
-#   7. Run the application container               (TODO - #16)
+#   6. Build the C++ application image
+#   7. Run the application container on the same network
+#   8. Verify that the application container can reach the database
 #
 set -euo pipefail
 
@@ -27,6 +28,7 @@ fi
 NETWORK_NAME="${NETWORK_NAME:-sis-network}"
 VOLUME_NAME="${VOLUME_NAME:-sis-db-data}"
 DB_CONTAINER="${DB_CONTAINER:-sis-db}"
+APP_CONTAINER="${APP_CONTAINER:-sis-app}"
 APP_IMAGE="${APP_IMAGE:-sis-project-app}"
 
 POSTGRES_IMAGE="${POSTGRES_IMAGE:-postgres:latest}"
@@ -126,11 +128,38 @@ wait_for_database() {
 }
 
 build_app() {
-    log "TODO: build application image '$APP_IMAGE'"
+    log "Building application image '$APP_IMAGE'..."
+    docker build -q -t "$APP_IMAGE" "$PROJECT_ROOT" >/dev/null
+    log "Built image '$APP_IMAGE'"
 }
 
 run_app() {
-    log "TODO: run application container on '$NETWORK_NAME'"
+    # The app is stateless, so an old container is replaced to pick up a new image
+    if docker container inspect "$APP_CONTAINER" >/dev/null 2>&1; then
+        docker rm -f "$APP_CONTAINER" >/dev/null
+        log "Removed old container '$APP_CONTAINER'"
+    fi
+
+    docker run -d --init \
+        --name "$APP_CONTAINER" \
+        --network "$NETWORK_NAME" \
+        -e DB_HOST="$DB_CONTAINER" \
+        -e DB_PORT="$DB_PORT" \
+        -e DB_NAME="$POSTGRES_DB" \
+        -e DB_USER="$POSTGRES_USER" \
+        -e DB_PASSWORD="$POSTGRES_PASSWORD" \
+        "$APP_IMAGE" >/dev/null
+    log "Started container '$APP_CONTAINER' on '$NETWORK_NAME'"
+}
+
+verify_app_connection() {
+    # Opens a TCP connection from the app container to the database by container name
+    if docker exec "$APP_CONTAINER" bash -c "exec 3<>/dev/tcp/$DB_CONTAINER/$DB_PORT" >/dev/null 2>&1; then
+        log "App container can reach '$DB_CONTAINER:$DB_PORT' over '$NETWORK_NAME'"
+    else
+        err "App container cannot reach '$DB_CONTAINER:$DB_PORT'"
+        exit 1
+    fi
 }
 
 main() {
@@ -141,7 +170,8 @@ main() {
     wait_for_database
     build_app
     run_app
-    log "Done."
+    verify_app_connection
+    log "Done. System is up."
 }
 
 main "$@"
