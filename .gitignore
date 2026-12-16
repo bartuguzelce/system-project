@@ -69,3 +69,6 @@ Testing/
 
 # Local environment variables (contains secrets)
 .env
+
+# CMake build output
+build/
