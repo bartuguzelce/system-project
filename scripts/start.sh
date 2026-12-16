@@ -140,9 +140,14 @@ run_app() {
         log "Removed old container '$APP_CONTAINER'"
     fi
 
+    # Logs are written to ./logs on the host so they survive container replacement
+    mkdir -p "$PROJECT_ROOT/logs"
+
     docker run -d --init \
         --name "$APP_CONTAINER" \
         --network "$NETWORK_NAME" \
+        -v "$PROJECT_ROOT/logs":/app/logs \
+        -e LOG_FILE=/app/logs/sis.log \
         -e DB_HOST="$DB_CONTAINER" \
         -e DB_PORT="$DB_PORT" \
         -e DB_NAME="$POSTGRES_DB" \
