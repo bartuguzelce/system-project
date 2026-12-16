@@ -10,3 +10,6 @@ build/
 
 # Documentation is not needed inside the image
 *.md
+
+# Application logs
+logs/

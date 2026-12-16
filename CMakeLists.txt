@@ -19,6 +19,8 @@ find_library(PQ_LIBRARY pq REQUIRED)
 add_library(sis_core
     src/Cli.cpp
     src/Database.cpp
+    src/Logger.cpp
+    src/Validator.cpp
 )
 target_include_directories(sis_core PUBLIC include)
 target_link_libraries(sis_core PUBLIC ${PQXX_LIBRARY} ${PQ_LIBRARY})

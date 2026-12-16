@@ -9,7 +9,9 @@
 
 #include "Cli.h"
 #include "Database.h"
+#include "Logger.h"
 #include "Student.h"
+#include "Validator.h"
 
 namespace {
 
@@ -19,23 +21,19 @@ constexpr int kExitInvalidInput = 1;
 constexpr int kExitDatabaseError = 2;
 constexpr int kExitNotFound = 3;
 
-int parseId(const std::string& text) {
-    try {
-        std::size_t pos = 0;
-        const int id = std::stoi(text, &pos);
-        if (pos == text.size()) {
-            return id;
-        }
-    } catch (const std::exception&) {
-        // handled below
-    }
-    throw std::invalid_argument("invalid ID '" + text + "' (must be a whole number)");
-}
-
 std::unique_ptr<sis::Database> openDatabase() {
     auto db = std::make_unique<sis::Database>(sis::DbConfig::fromEnvironment());
     db->ensureSchema();
     return db;
+}
+
+// Short description of a command for the log, e.g. "add id=1001"
+std::string describe(const sis::Command& cmd) {
+    std::string text = cmd.name;
+    if (cmd.has("id")) {
+        text += " id=" + cmd.get("id");
+    }
+    return text;
 }
 
 void printStudents(const std::vector<sis::Student>& students) {
@@ -52,45 +50,54 @@ void printStudents(const std::vector<sis::Student>& students) {
     std::cout << students.size() << " student(s)\n";
 }
 
-// Input is checked first, the database is opened only for valid commands
-int run(const sis::Command& cmd) {
+// Input is validated first; the database is opened only for valid commands
+void run(const sis::Command& cmd) {
     if (cmd.name == "add") {
         sis::Student student;
-        student.id = parseId(cmd.get("id"));
+        student.id = sis::parseId(cmd.get("id"));
         student.name = cmd.get("name");
         student.surname = cmd.get("surname");
         student.department = cmd.get("dept");
         student.email = cmd.get("email");
+        sis::validateStudent(student);
 
         openDatabase()->addStudent(student);
         std::cout << "Student " << student.id << " added.\n";
     } else if (cmd.name == "list") {
         printStudents(openDatabase()->listStudents());
     } else if (cmd.name == "update") {
-        const int id = parseId(cmd.get("id"));
+        const int id = sis::parseId(cmd.get("id"));
         sis::StudentUpdate update;
         if (cmd.has("name")) update.name = cmd.get("name");
         if (cmd.has("surname")) update.surname = cmd.get("surname");
         if (cmd.has("dept")) update.department = cmd.get("dept");
         if (cmd.has("email")) update.email = cmd.get("email");
-        if (update.empty()) {
-            throw std::invalid_argument("update needs at least one of --name, --surname, --dept, --email");
-        }
+        sis::validateUpdate(update);
 
         openDatabase()->updateStudent(id, update);
         std::cout << "Student " << id << " updated.\n";
     } else if (cmd.name == "delete") {
-        const int id = parseId(cmd.get("id"));
+        const int id = sis::parseId(cmd.get("id"));
         openDatabase()->deleteStudent(id);
         std::cout << "Student " << id << " deleted.\n";
     }
-    return kExitOk;
 }
 
 }  // namespace
 
 int main(int argc, char* argv[]) {
     const std::vector<std::string> args(argv + 1, argv + argc);
+    std::string action = args.empty() ? "(no command)" : args[0];
+
+    // Prints the error, logs it and returns the exit code
+    auto fail = [&action](int exitCode, const std::string& message, bool showUsage) {
+        std::cerr << "Error: " << message << '\n';
+        if (showUsage) {
+            std::cerr << '\n' << sis::usage();
+        }
+        sis::log(sis::LogLevel::Error, action + " FAILED: " + message);
+        return exitCode;
+    };
 
     try {
         const sis::Command cmd = sis::parseArguments(args);
@@ -98,24 +105,21 @@ int main(int argc, char* argv[]) {
             std::cout << sis::usage();
             return kExitOk;
         }
-        return run(cmd);
+        action = describe(cmd);
+        run(cmd);
+        sis::log(sis::LogLevel::Info, action + " OK");
+        return kExitOk;
     } catch (const std::invalid_argument& e) {
-        std::cerr << "Error: " << e.what() << "\n\n" << sis::usage();
-        return kExitInvalidInput;
+        return fail(kExitInvalidInput, e.what(), true);
     } catch (const sis::StudentNotFound& e) {
-        std::cerr << "Error: " << e.what() << '\n';
-        return kExitNotFound;
+        return fail(kExitNotFound, e.what(), false);
     } catch (const pqxx::unique_violation&) {
-        std::cerr << "Error: a student with this ID or email already exists\n";
-        return kExitDatabaseError;
+        return fail(kExitDatabaseError, "a student with this ID or email already exists", false);
     } catch (const pqxx::broken_connection& e) {
-        std::cerr << "Error: cannot connect to the database: " << e.what() << '\n';
-        return kExitDatabaseError;
+        return fail(kExitDatabaseError, std::string("cannot connect to the database: ") + e.what(), false);
     } catch (const pqxx::sql_error& e) {
-        std::cerr << "Error: database error: " << e.what() << '\n';
-        return kExitDatabaseError;
+        return fail(kExitDatabaseError, std::string("database error: ") + e.what(), false);
     } catch (const std::exception& e) {
-        std::cerr << "Error: " << e.what() << '\n';
-        return kExitDatabaseError;
+        return fail(kExitDatabaseError, e.what(), false);
     }
 }

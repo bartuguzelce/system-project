@@ -72,3 +72,6 @@ Testing/
 
 # CMake build output
 build/
+
+# Application logs
+logs/
