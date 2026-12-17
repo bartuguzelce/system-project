@@ -5,6 +5,8 @@
 #include <regex>
 #include <stdexcept>
 
+#include "TextUtils.h"
+
 namespace sis {
 
 namespace {
@@ -12,13 +14,6 @@ namespace {
 constexpr std::size_t kMaxIdDigits = 9;
 constexpr std::size_t kMaxTextLength = 50;
 constexpr std::size_t kMaxEmailLength = 100;
-
-// Counts characters, not bytes: Turkish letters such as "ü" take 2 bytes in UTF-8
-std::size_t utf8Length(const std::string& text) {
-    return static_cast<std::size_t>(std::count_if(text.begin(), text.end(), [](char c) {
-        return (static_cast<unsigned char>(c) & 0xC0) != 0x80;
-    }));
-}
 
 bool isBlank(const std::string& text) {
     return std::all_of(text.begin(), text.end(),

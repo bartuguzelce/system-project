@@ -1,4 +1,3 @@
-#include <iomanip>
 #include <iostream>
 #include <memory>
 #include <stdexcept>
@@ -11,6 +10,7 @@
 #include "Database.h"
 #include "Logger.h"
 #include "Student.h"
+#include "TextUtils.h"
 #include "Validator.h"
 
 namespace {
@@ -41,11 +41,12 @@ void printStudents(const std::vector<sis::Student>& students) {
         std::cout << "No students found.\n";
         return;
     }
-    std::cout << std::left << std::setw(8) << "ID" << std::setw(16) << "NAME" << std::setw(16)
-              << "SURNAME" << std::setw(12) << "DEPT" << "EMAIL" << '\n';
+    // padRight counts characters, not bytes, so Turkish names stay aligned
+    std::cout << sis::padRight("ID", 8) << sis::padRight("NAME", 16) << sis::padRight("SURNAME", 16)
+              << sis::padRight("DEPT", 12) << "EMAIL" << '\n';
     for (const auto& s : students) {
-        std::cout << std::left << std::setw(8) << s.id << std::setw(16) << s.name << std::setw(16)
-                  << s.surname << std::setw(12) << s.department << s.email << '\n';
+        std::cout << sis::padRight(std::to_string(s.id), 8) << sis::padRight(s.name, 16)
+                  << sis::padRight(s.surname, 16) << sis::padRight(s.department, 12) << s.email << '\n';
     }
     std::cout << students.size() << " student(s)\n";
 }
