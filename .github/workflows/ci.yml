@@ -1,0 +1,71 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+jobs:
+  shellcheck:
+    name: ShellCheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Lint Bash scripts
+        run: shellcheck scripts/*.sh sis tests/integration/*.sh
+
+  build-and-test:
+    name: Build, orchestrate and test
+    runs-on: ubuntu-latest
+    needs: shellcheck
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Create .env from template
+        run: cp .env.example .env
+
+      - name: Build image (compiles the C++ code and runs unit tests)
+        run: docker build -t sis-project-app .
+
+      - name: Verify cleanup after PostgreSQL readiness timeouts
+        run: ./tests/integration/test_start_cleanup.sh
+
+      - name: Start the system
+        run: ./scripts/start.sh
+
+      - name: Start again (must be idempotent)
+        run: ./scripts/start.sh
+
+      - name: Run unit and integration tests
+        run: ./scripts/test.sh all
+
+      - name: CRUD smoke test through the CLI
+        run: |
+          ./sis add --id 1001 --name Ali --surname Yilmaz --dept CSE --email ali@school.edu
+          before=$(./sis list)
+          result=0
+          ./sis update --id 1001 --name --surname || result=$?
+          test "$result" -eq 1
+          after=$(./sis list)
+          test "$before" = "$after"
+          ./sis update --id 1001 --email ali.yilmaz@school.edu
+          ./sis list
+          ./sis delete --id 1001
+          ./sis list
+
+      - name: Show status
+        run: ./scripts/status.sh
+
+      - name: Stop, then reset (both must succeed)
+        run: |
+          ./scripts/stop.sh
+          ./scripts/reset.sh --yes
+
+      - name: Show container logs on failure
+        if: failure()
+        run: |
+          docker ps -a
+          docker logs sis-db || true
+          docker logs sis-app || true

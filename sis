@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+#
+# sis - Run the Student Information System CLI inside the running app container
+#
+# Usage: ./sis <command> [options]      (start the system first: ./scripts/start.sh)
+#
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# Load environment variables from .env if present
+if [[ -f "$SCRIPT_DIR/.env" ]]; then
+    # shellcheck source=/dev/null
+    source "$SCRIPT_DIR/.env"
+fi
+
+APP_CONTAINER="${APP_CONTAINER:-sis-app}"
+
+if [[ "$(docker container inspect -f '{{.State.Running}}' "$APP_CONTAINER" 2>/dev/null)" != "true" ]]; then
+    echo "[sis] ERROR: container '$APP_CONTAINER' is not running. Start the system with ./scripts/start.sh" >&2
+    exit 1
+fi
+
+# -i keeps stdin open; no -t so output can be piped and redirected
+exec docker exec -i "$APP_CONTAINER" sis "$@"

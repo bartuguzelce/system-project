@@ -66,3 +66,12 @@ vcpkg_installed/
 # test output & cache
 Testing/
 .cache/
+
+# Local environment variables (contains secrets)
+.env
+
+# CMake build output
+build/
+
+# Application logs
+logs/
