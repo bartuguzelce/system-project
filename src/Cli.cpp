@@ -45,7 +45,10 @@ Command parseArguments(const std::vector<std::string>& args) {
         if (kOptions.count(key) == 0) {
             throw std::invalid_argument("unknown option '" + arg + "'");
         }
-        if (i + 1 >= args.size()) {
+        if (cmd.name == "list" || cmd.name == "help" || (cmd.name == "delete" && key != "id")) {
+            throw std::invalid_argument("command '" + cmd.name + "' does not accept '" + arg + "'");
+        }
+        if (i + 1 >= args.size() || args[i + 1].rfind("--", 0) == 0) {
             throw std::invalid_argument("option '" + arg + "' needs a value");
         }
         if (cmd.options.count(key) > 0) {

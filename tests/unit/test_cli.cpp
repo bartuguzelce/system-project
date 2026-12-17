@@ -38,6 +38,26 @@ TEST(CliTest, RejectsOptionWithoutValue) {
     EXPECT_THROW(parseArguments({"delete", "--id"}), std::invalid_argument);
 }
 
+TEST(CliTest, RejectsAnotherOptionInPlaceOfAValue) {
+    EXPECT_THROW(parseArguments({"update", "--id", "1002", "--name", "--surname"}),
+                 std::invalid_argument);
+    EXPECT_THROW(parseArguments({"add", "--name", "--unknown"}), std::invalid_argument);
+}
+
+TEST(CliTest, RejectsOptionsUnusedByTheCommand) {
+    EXPECT_THROW(parseArguments({"list", "--id", "1002"}), std::invalid_argument);
+    EXPECT_THROW(parseArguments({"help", "--name", "Ali"}), std::invalid_argument);
+    EXPECT_THROW(parseArguments({"delete", "--id", "1002", "--email", "a@b.org"}),
+                 std::invalid_argument);
+}
+
+TEST(CliTest, PreservesSpacesHyphensAndUtf8InValues) {
+    const auto cmd = parseArguments({"update", "--id", "1002", "--name", "Ömer-Ali",
+                                     "--dept", "Computer Engineering"});
+    EXPECT_EQ(cmd.get("name"), "Ömer-Ali");
+    EXPECT_EQ(cmd.get("dept"), "Computer Engineering");
+}
+
 TEST(CliTest, RejectsDuplicateOption) {
     EXPECT_THROW(parseArguments({"delete", "--id", "1", "--id", "2"}), std::invalid_argument);
 }
