@@ -38,6 +38,16 @@ POSTGRES_DB="${POSTGRES_DB:-sis_db}"
 DB_PORT="${DB_PORT:-5432}"
 DB_WAIT_TIMEOUT="${DB_WAIT_TIMEOUT:-30}"
 
+# Only roll back resources acquired by this invocation. Docker reuses named
+# volumes, so verify the creation label before removing one after a failure.
+start_id="$$-$RANDOM-$RANDOM"
+new_network_id=""
+new_volume=false
+new_db_id=""
+restarted_db=false
+new_app_id=""
+previous_app_id=""
+
 log() {
     echo "[start.sh] $*"
 }
@@ -48,11 +58,34 @@ err() {
 
 cleanup() {
     local exit_code=$?
-    if [[ $exit_code -ne 0 ]]; then
-        err "start failed (exit code $exit_code)"
+    if [[ $exit_code -eq 0 ]]; then
+        return
     fi
+    err "start failed (exit code $exit_code), rolling back startup"
+    if [[ -n "$new_app_id" ]]; then
+        docker rm -f "$new_app_id" >/dev/null || err "could not remove new app"
+    fi
+    if [[ -n "$previous_app_id" ]]; then
+        docker rename "$previous_app_id" "$APP_CONTAINER" || err "could not restore previous app"
+    fi
+    if [[ -n "$new_db_id" ]]; then
+        docker stop "$new_db_id" >/dev/null || err "could not stop new database"
+        docker rm "$new_db_id" >/dev/null || err "could not remove new database"
+    elif [[ "$restarted_db" == true ]]; then
+        docker stop "$DB_CONTAINER" >/dev/null || err "could not restore stopped database"
+    fi
+    if [[ "$new_volume" == true ]] &&
+        [[ "$(docker volume inspect -f '{{index .Labels "sis.start_id"}}' "$VOLUME_NAME")" == "$start_id" ]]; then
+        docker volume rm "$VOLUME_NAME" >/dev/null || err "could not remove new volume"
+    fi
+    if [[ -n "$new_network_id" ]]; then
+        docker network rm "$new_network_id" >/dev/null || err "could not remove new network"
+    fi
+    exit "$exit_code"
 }
 trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 check_docker() {
     if ! docker info >/dev/null 2>&1; then
@@ -66,7 +99,7 @@ create_network() {
     if docker network inspect "$NETWORK_NAME" >/dev/null 2>&1; then
         log "Network '$NETWORK_NAME' already exists, skipping"
     else
-        docker network create --driver bridge "$NETWORK_NAME" >/dev/null
+        new_network_id="$(docker network create --driver bridge "$NETWORK_NAME")"
         log "Created network '$NETWORK_NAME'"
     fi
 }
@@ -75,7 +108,8 @@ create_volume() {
     if docker volume inspect "$VOLUME_NAME" >/dev/null 2>&1; then
         log "Volume '$VOLUME_NAME' already exists, skipping"
     else
-        docker volume create "$VOLUME_NAME" >/dev/null
+        docker volume create --label "sis.start_id=$start_id" "$VOLUME_NAME" >/dev/null
+        new_volume=true
         log "Created volume '$VOLUME_NAME'"
     fi
 }
@@ -90,17 +124,20 @@ start_database() {
             ;;
         false)
             docker start "$DB_CONTAINER" >/dev/null
+            restarted_db=true
             log "Started existing container '$DB_CONTAINER'"
             ;;
         *)
-            docker run -d \
+            # Capture the container ID even if the subsequent start fails.
+            new_db_id="$(docker create \
                 --name "$DB_CONTAINER" \
                 --network "$NETWORK_NAME" \
                 -v "$VOLUME_NAME":/var/lib/postgresql \
                 -e POSTGRES_USER="$POSTGRES_USER" \
                 -e POSTGRES_PASSWORD="$POSTGRES_PASSWORD" \
                 -e POSTGRES_DB="$POSTGRES_DB" \
-                "$POSTGRES_IMAGE" >/dev/null
+                "$POSTGRES_IMAGE")"
+            docker start "$new_db_id" >/dev/null
             log "Created and started container '$DB_CONTAINER' ($POSTGRES_IMAGE)"
             ;;
     esac
@@ -134,16 +171,17 @@ build_app() {
 }
 
 run_app() {
-    # The app is stateless, so an old container is replaced to pick up a new image
-    if docker container inspect "$APP_CONTAINER" >/dev/null 2>&1; then
-        docker rm -f "$APP_CONTAINER" >/dev/null
-        log "Removed old container '$APP_CONTAINER'"
+    # Keep the old app available for rollback until its replacement is verified.
+    local old_id
+    if old_id="$(docker container inspect -f '{{.Id}}' "$APP_CONTAINER" 2>/dev/null)"; then
+        docker rename "$old_id" "$APP_CONTAINER-previous-$start_id"
+        previous_app_id="$old_id"
     fi
 
     # Logs are written to ./logs on the host so they survive container replacement
     mkdir -p "$PROJECT_ROOT/logs"
 
-    docker run -d --init \
+    new_app_id="$(docker create --init \
         --name "$APP_CONTAINER" \
         --network "$NETWORK_NAME" \
         -v "$PROJECT_ROOT/logs":/app/logs \
@@ -153,7 +191,8 @@ run_app() {
         -e DB_NAME="$POSTGRES_DB" \
         -e DB_USER="$POSTGRES_USER" \
         -e DB_PASSWORD="$POSTGRES_PASSWORD" \
-        "$APP_IMAGE" >/dev/null
+        "$APP_IMAGE")"
+    docker start "$new_app_id" >/dev/null
     log "Started container '$APP_CONTAINER' on '$NETWORK_NAME'"
 }
 
@@ -169,6 +208,10 @@ verify_app_connection() {
 
 main() {
     check_docker
+    if [[ "$APP_CONTAINER" == "$DB_CONTAINER" ]]; then
+        err "APP_CONTAINER and DB_CONTAINER must have different names"
+        exit 1
+    fi
     create_network
     create_volume
     start_database
@@ -176,6 +219,9 @@ main() {
     build_app
     run_app
     verify_app_connection
+    if [[ -n "$previous_app_id" ]]; then
+        docker rm -f "$previous_app_id" >/dev/null
+    fi
     log "Done. System is up."
 }
 

@@ -94,7 +94,13 @@ Exit codes: `0` success · `1` invalid input · `2` database error · `3` studen
 | Unit tests (GoogleTest) | 21 | During `docker build` and with `./scripts/test.sh unit` |
 | Integration tests (real PostgreSQL, separate `sis_test` database) | 8 | `./scripts/test.sh integration` |
 
-GitHub Actions (`.github/workflows/ci.yml`) runs on every push and pull request to `develop` and `main`: ShellCheck → image build with unit tests → `start.sh` twice (idempotency) → all tests → CRUD smoke test through `./sis` → `stop.sh` → `reset.sh`.
+GitHub Actions (`.github/workflows/ci.yml`) runs on pushes and pull requests to `develop` and `main`.
+It runs ShellCheck, builds the image, tests startup cleanup and starts the system twice.
+It then runs both GoogleTest suites, checks CRUD and rejected updates through `./sis`,
+and verifies `stop.sh` and `reset.sh`.
+
+Run `./tests/integration/test_start_cleanup.sh` separately on the Docker host to check
+that a failed start removes newly created resources and preserves an existing volume.
 
 ## Docker Hub
 

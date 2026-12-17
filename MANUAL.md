@@ -42,6 +42,12 @@ cp .env.example .env      # first time only; change POSTGRES_PASSWORD
 [start.sh] Done. System is up.
 ```
 
+If startup fails, `start.sh` removes the containers, network and volume it created
+during that attempt. It keeps existing data volumes and restores a previously
+stopped database to its stopped state. On a restart, the old application container
+is kept until its replacement can reach PostgreSQL. Check `./scripts/status.sh`
+after a failure and retry once the cause is resolved.
+
 ## 2. CLI commands
 
 All commands are run with the `./sis` wrapper in the project root. It executes the
