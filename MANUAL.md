@@ -68,7 +68,10 @@ Usage: sis <command> [options]
 Student 1001 added.
 ```
 
-Values with spaces must be quoted: `--dept "Computer Engineering"`.
+Quote values with spaces, for example `--dept "Computer Engineering"`.
+Each option needs its own value. A token starting with `--` is always treated as
+an option, so `./sis update --id 1001 --name --surname` exits with code 1 and
+leaves the record unchanged. Only the options listed for the command are accepted.
 
 ### list – show all students
 
@@ -135,6 +138,7 @@ Common error messages:
 |---|---|---|
 | `Error: unknown command 'foo'` | Command does not exist | 1 |
 | `Error: option '--id' needs a value` | Option without a value | 1 |
+| `Error: command 'list' does not accept '--id'` | Option unsupported by this command | 1 |
 | `Error: missing required option --email` | Required option not given | 1 |
 | `Error: invalid ID '0' (must be greater than 0)` | Invalid ID | 1 |
 | `Error: invalid email 'x@y' (expected format: name@domain.com)` | Invalid email | 1 |
@@ -190,7 +194,7 @@ Data persistence:
 
 ```bash
 ./scripts/start.sh
-./scripts/test.sh all            # 18 unit + 8 integration tests
+./scripts/test.sh all            # 21 unit + 8 integration tests
 ./scripts/test.sh unit
 ./scripts/test.sh integration
 ```

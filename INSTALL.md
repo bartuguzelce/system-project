@@ -98,7 +98,7 @@ Check the result and try the CLI:
 ./scripts/test.sh all
 ```
 
-Expected result: `100% tests passed` (18 unit tests and 8 integration tests).
+Expected result: `100% tests passed` (21 unit tests and 8 integration tests).
 
 ## Use the published image (optional)
 

@@ -41,6 +41,12 @@ jobs:
       - name: CRUD smoke test through the CLI
         run: |
           ./sis add --id 1001 --name Ali --surname Yilmaz --dept CSE --email ali@school.edu
+          before=$(./sis list)
+          result=0
+          ./sis update --id 1001 --name --surname || result=$?
+          test "$result" -eq 1
+          after=$(./sis list)
+          test "$before" = "$after"
           ./sis update --id 1001 --email ali.yilmaz@school.edu
           ./sis list
           ./sis delete --id 1001
